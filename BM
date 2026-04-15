@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DayZ Black Market | Logistics</title>
+    <style>
+        :root { --neon: #00ff41; --bg: #0a0d0a; --row: #141814; --gold: #d4842c; }
+        body { background: var(--bg); color: var(--neon); font-family: 'Courier New', monospace; margin: 0; padding: 20px; padding-bottom: 120px; }
+        
+        .terminal-header { border: 2px solid var(--neon); padding: 20px; text-align: center; margin-bottom: 20px; background: #000; box-shadow: 0 0 15px rgba(0, 255, 65, 0.2); }
+        #search { width: 100%; padding: 15px; background: #000; border: 1px solid var(--neon); color: var(--neon); font-size: 1rem; margin-bottom: 20px; box-sizing: border-box; }
+        
+        table { width: 100%; border-collapse: collapse; background: #000; }
+        th { background: var(--neon); color: #000; padding: 12px; text-align: left; text-transform: uppercase; }
+        td { padding: 12px; border-bottom: 1px solid #222; }
+        tr:hover { background: #1a1a1a !important; }
+        tr:nth-child(even) { background: var(--row); }
+        
+        input[type="number"] { width: 70px; background: #000; border: 1px solid var(--neon); color: var(--neon); padding: 8px; text-align: center; font-weight: bold; }
+        .subtotal-cell { color: var(--gold); font-weight: bold; }
+
+        .footer-terminal { position: fixed; bottom: 0; left: 0; right: 0; background: #000; border-top: 3px solid var(--neon); padding: 25px; display: flex; justify-content: space-around; align-items: center; flex-wrap: wrap; gap: 15px; }
+        .total-box { font-size: 1.4rem; border-left: 4px solid var(--gold); padding-left: 15px; }
+        .total-box span { color: var(--gold); }
+        
+        .input-group input { padding: 12px; background: #111; border: 1px solid var(--neon); color: var(--neon); width: 200px; }
+        .submit-btn { background: var(--neon); color: #000; border: none; padding: 15px 40px; font-weight: bold; cursor: pointer; text-transform: uppercase; transition: 0.3s; }
+        .submit-btn:hover { background: #fff; box-shadow: 0 0 20px var(--neon); }
+    </style>
+</head>
+<body>
+
+<div class="terminal-header">
+    <h1>[ BLACK MARKET TRADING TERMINAL ]</h1>
+    <p>LOGISTICS REV 4.2 // SECURE CONNECTION ESTABLISHED</p>
+</div>
+
+<input type="text" id="search" placeholder="FILTER INVENTORY (e.g. M4, 7.62, Tundra)..." onkeyup="filter()">
+
+<table id="marketTable">
+    <thead>
+        <tr>
+            <th>Item Unit</th>
+            <th>Price (Rubles)</th>
+            <th>Barter Trade</th>
+            <th>Quantity</th>
+            <th>Subtotal</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr class="item-row">
+            <td class="name">M4-A1 Assault Rifle</td>
+            <td class="price-val" data-val="120000">120,000</td>
+            <td>3x High-Tier Mags</td>
+            <td><input type="number" value="0" min="0" oninput="update()"></td>
+            <td class="subtotal-cell">0</td>
+        </tr>
+        <tr class="item-row">
+            <td class="name">KA-M (AKM)</td>
+            <td class="price-val" data-val="85000">85,000</td>
+            <td>1x LAR Mag</td>
+            <td><input type="number" value="0" min="0" oninput="update()"></td>
+            <td class="subtotal-cell">0</td>
+        </tr>
+        <tr class="item-row">
+            <td class="name">Standard Suppressor</td>
+            <td class="price-val" data-val="25000">25,000</td>
+            <td>100x .308 Rounds</td>
+            <td><input type="number" value="0" min="0" oninput="update()"></td>
+            <td class="subtotal-cell">0</td>
+        </tr>
+        <tr class="item-row">
+            <td class="name">Full NBC Suit</td>
+            <td class="price-val" data-val="50000">50,000</td>
+            <td>2x Blood Bags</td>
+            <td><input type="number" value="0" min="0" oninput="update()"></td>
+            <td class="subtotal-cell">0</td>
+        </tr>
+    </tbody>
+</table>
+
+<div class="footer-terminal">
+    <div class="total-box">
+        CURRENT ESTIMATE: <br>
+        <span id="grandTotal">0</span> RUBLES
+    </div>
+    <div class="input-group">
+        <input type="text" id="player" placeholder="SURVIVOR NAME">
+        <input type="text" id="discord" placeholder="DISCORD ID">
+    </div>
+    <button class="submit-btn" onclick="send()">Transmit Request</button>
+</div>
+
+<script>
+    // --- CONFIG ---
+    const WEBHOOK_URL = "YOUR_DISCORD_WEBHOOK_URL_HERE";
+
+    function update() {
+        let total = 0;
+        document.querySelectorAll('.item-row').forEach(row => {
+            const price = parseInt(row.querySelector('.price-val').getAttribute('data-val'));
+            const qty = parseInt(row.querySelector('input').value) || 0;
+            const sub = price * qty;
+            row.querySelector('.subtotal-cell').innerText = sub.toLocaleString();
+            total += sub;
+        });
+        document.getElementById('grandTotal').innerText = total.toLocaleString();
+    }
+
+    function filter() {
+        const val = document.getElementById('search').value.toLowerCase();
+        document.querySelectorAll('.item-row').forEach(row => {
+            const name = row.querySelector('.name').innerText.toLowerCase();
+            row.style.display = name.includes(val) ? "" : "none";
+        });
+    }
+
+    async function send() {
+        const player = document.getElementById('player').value;
+        const disc = document.getElementById('discord').value;
+        if(!player || !disc) return alert("CRITICAL ERROR: Survivor Name and Discord ID required.");
+
+        let list = "";
+        document.querySelectorAll('.item-row').forEach(row => {
+            const q = row.querySelector('input').value;
+            if(q > 0) list += `- ${q}x ${row.querySelector('.name').innerText}\n`;
+        });
+
+        if(!list) return alert("ERROR: No items selected for transport.");
+
+        const data = {
+            content: `📦 **NEW BLACK MARKET ORDER**\n**Survivor:** \`${player}\`\n**Discord:** \`${disc}\`\n**Total Value:** \`${document.getElementById('grandTotal').innerText} Rubles\`\n\n**Manifest:**\n${list}`
+        };
+
+        try {
+            await fetch(WEBHOOK_URL, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data) });
+            alert("TRANSMISSION SUCCESSFUL. Stand by for contact.");
+        } catch (e) {
+            alert("COMMUNICATIONS FAILURE. Check Webhook URL.");
+        }
+    }
+</script>
+
+</body>
+</html>
